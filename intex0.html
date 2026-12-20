@@ -1,0 +1,2484 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StarBeat — 追星應援打字遊戲</title>
+  <style>
+    :root {
+      --bg-top: #1a0b2e;
+      --bg-mid: #3a1c5e;
+      --bg-bot: #190d2d;
+      --accent-1: #ff7ad9;
+      --accent-2: #a882ff;
+      --accent-3: #ffd670;
+      --glass: rgba(255, 255, 255, 0.11);
+      --glass-strong: rgba(255, 255, 255, 0.18);
+      --border: rgba(255, 255, 255, 0.22);
+      --text: #fff7ff;
+      --muted: rgba(255, 240, 255, 0.72);
+      --good: #6effb8;
+      --bad: #ff6b8b;
+    }
+
+    body[data-theme="mint"] {
+      --bg-top: #081e2c;
+      --bg-mid: #103b4d;
+      --bg-bot: #091d2b;
+      --accent-1: #5efce8;
+      --accent-2: #736efe;
+      --accent-3: #ffe29f;
+    }
+
+    body[data-theme="peach"] {
+      --bg-top: #261026;
+      --bg-mid: #5a2846;
+      --bg-bot: #221024;
+      --accent-1: #ff9a9e;
+      --accent-2: #fad0c4;
+      --accent-3: #ffd166;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Segoe UI", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      color: var(--text);
+      background: linear-gradient(180deg, var(--bg-top), var(--bg-mid) 55%, var(--bg-bot));
+      user-select: none;
+    }
+
+    #stageCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      display: block;
+    }
+
+    .fever-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background: radial-gradient(circle at 50% 45%, rgba(255, 214, 112, 0.22), transparent 65%);
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+    body.fever .fever-overlay {
+      opacity: 1;
+      animation: pulseFever 0.8s ease-in-out infinite alternate;
+    }
+    @keyframes pulseFever {
+      from { opacity: 0.45; }
+      to { opacity: 0.9; }
+    }
+
+    .damage-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 30;
+      background: radial-gradient(circle, transparent 45%, rgba(255, 75, 110, 0.45));
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    .damage-flash.show { opacity: 1; }
+
+    .shake {
+      animation: shakeAnim 0.25s ease;
+    }
+    @keyframes shakeAnim {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+
+    .app {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 18px;
+    }
+
+    
+    /* Mode-specific Backgrounds */
+    body[data-mode="timed"] {
+      background: linear-gradient(160deg, #1b0b2e 0%, #3d1847 45%, #5c222e 100%);
+    }
+    body[data-mode="survival"] {
+      background: linear-gradient(180deg, #090306 0%, #2b0610 55%, #120205 100%);
+    }
+    body[data-mode="survival"]::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background: radial-gradient(circle at 50% 50%, transparent 40%, rgba(180, 0, 35, 0.28) 100%);
+      animation: survivalVignette 1.6s ease-in-out infinite alternate;
+    }
+    @keyframes survivalVignette {
+      from { opacity: 0.45; }
+      to { opacity: 1; }
+    }
+    body[data-mode="zen"] {
+      background: linear-gradient(180deg, #0a1f24 0%, #163d3f 50%, #0d2429 100%);
+    }
+    body[data-mode="blind"] {
+      background: linear-gradient(180deg, #030712 0%, #0c1633 55%, #02050d 100%);
+    }
+
+    body[data-mode="timed"] .typing-card {
+      border-color: rgba(255, 160, 100, 0.35);
+      box-shadow: 0 20px 50px rgba(255, 90, 50, 0.18);
+    }
+    body[data-mode="survival"] .typing-card {
+      border-color: rgba(255, 70, 90, 0.42);
+      box-shadow: 0 20px 50px rgba(220, 20, 60, 0.25);
+    }
+    body[data-mode="zen"] .typing-card {
+      border-color: rgba(130, 235, 200, 0.3);
+      background: rgba(10, 32, 36, 0.42);
+      box-shadow: 0 20px 50px rgba(60, 180, 150, 0.15);
+    }
+    body[data-mode="blind"] .typing-card {
+      border-color: rgba(80, 210, 255, 0.35);
+      background: rgba(4, 10, 28, 0.56);
+      box-shadow: 0 0 40px rgba(0, 180, 255, 0.18);
+    }
+
+    /* Top Control Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: 0.06em;
+      text-shadow: 0 0 16px rgba(255, 122, 217, 0.55);
+      cursor: pointer;
+    }
+    .brand-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+      box-shadow: 0 0 18px rgba(255, 122, 217, 0.45);
+      font-size: 1.1rem;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-radius: 999px;
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+      font-size: 0.85rem;
+    }
+
+    .icon-btn {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .icon-btn:hover { background: var(--glass-strong); transform: translateY(-1px); }
+    .icon-btn.active {
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+      border-color: transparent;
+      font-weight: 700;
+    }
+
+    input[type="range"] {
+      width: 74px;
+      accent-color: var(--accent-1);
+      cursor: pointer;
+    }
+
+    .theme-dots {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .theme-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.6);
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+    .theme-dot:hover { transform: scale(1.2); }
+    .theme-dot.purple { background: linear-gradient(135deg, #ff7ad9, #a882ff); }
+    .theme-dot.mint { background: linear-gradient(135deg, #5efce8, #736efe); }
+    .theme-dot.peach { background: linear-gradient(135deg, #ff9a9e, #ffd166); }
+
+    /* Views */
+    .view {
+      flex: 1;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+    }
+    .view.active { display: flex; }
+
+    /* Title Screen */
+    .title-card {
+      text-align: center;
+      padding: 36px 34px;
+      border-radius: 30px;
+      background: rgba(20, 10, 38, 0.34);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      max-width: 680px;
+      width: 100%;
+    }
+    .title-logo {
+      font-size: clamp(2.8rem, 7vw, 4.4rem);
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      background: linear-gradient(135deg, #fff 10%, var(--accent-1) 50%, var(--accent-3) 95%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 6px 24px rgba(255, 122, 217, 0.45));
+      margin-bottom: 6px;
+    }
+    .title-sub {
+      color: var(--muted);
+      font-size: 0.96rem;
+      margin-bottom: 22px;
+      letter-spacing: 0.14em;
+    }
+
+    /* Mode Selector Cards */
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 640px) {
+      .mode-grid { grid-template-columns: 1fr; }
+    }
+    .mode-card {
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      border-radius: 20px;
+      padding: 16px 12px;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+      text-align: center;
+    }
+    .mode-card:hover {
+      transform: translateY(-3px);
+      background: rgba(255, 255, 255, 0.15);
+    }
+    .mode-card.selected {
+      background: linear-gradient(135deg, rgba(255, 122, 217, 0.28), rgba(168, 130, 255, 0.28));
+      border-color: var(--accent-3);
+      box-shadow: 0 0 24px rgba(255, 214, 112, 0.35);
+    }
+    .mode-icon {
+      font-size: 1.9rem;
+      margin-bottom: 6px;
+    }
+    .mode-name {
+      font-weight: 900;
+      font-size: 1.05rem;
+      margin-bottom: 4px;
+    }
+    .mode-desc {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .play-btn {
+      border: none;
+      cursor: pointer;
+      padding: 15px 54px;
+      border-radius: 999px;
+      font-size: 1.25rem;
+      font-weight: 900;
+      letter-spacing: 0.18em;
+      color: #210d35;
+      background: linear-gradient(135deg, #ffe699, var(--accent-1));
+      box-shadow: 0 10px 30px rgba(255, 122, 217, 0.55);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .play-btn:hover {
+      transform: translateY(-3px) scale(1.04);
+      box-shadow: 0 14px 36px rgba(255, 122, 217, 0.72);
+    }
+    .play-btn:active { transform: scale(0.98); }
+
+    /* Map View (No level names, only 01..18 glowing nodes) */
+    .map-shell {
+      width: min(980px, 100%);
+      max-height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      background: rgba(18, 9, 34, 0.36);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-radius: 26px;
+      padding: 18px 22px 22px;
+      overflow: hidden;
+    }
+    .player-hud {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .lv-badge {
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+      font-weight: 800;
+      font-size: 0.9rem;
+    }
+    .xp-wrap {
+      width: 140px;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.14);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .xp-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-3), var(--accent-1));
+      transition: width 0.35s ease;
+    }
+    .stat-chip {
+      font-size: 0.88rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.18);
+    }
+
+    .stage-grid {
+      overflow-y: auto;
+      padding: 12px 6px 10px;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 18px 14px;
+      justify-items: center;
+    }
+    @media (max-width: 720px) {
+      .stage-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    .node-btn {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.38);
+      background: rgba(255,255,255,0.12);
+      color: var(--text);
+      font-size: 1.55rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.28);
+    }
+    .node-btn:hover {
+      transform: translateY(-4px) scale(1.07);
+      background: rgba(255,255,255,0.22);
+      box-shadow: 0 0 26px rgba(255, 122, 217, 0.65);
+    }
+    .node-btn.cleared {
+      background: linear-gradient(135deg, rgba(255,122,217,0.45), rgba(168,130,255,0.45));
+      border-color: var(--accent-3);
+      box-shadow: 0 0 22px rgba(255, 214, 112, 0.42);
+    }
+    .node-btn.next {
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+      border-color: #fff;
+      box-shadow: 0 0 28px rgba(255, 122, 217, 0.85);
+      animation: nodePulse 1.5s ease-in-out infinite;
+    }
+    @keyframes nodePulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    .node-stars {
+      position: absolute;
+      bottom: -14px;
+      font-size: 0.82rem;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.6);
+      white-space: nowrap;
+    }
+
+    
+    
+    
+    /* Full Merch-Shaped Typing Stage */
+    .merch-stage-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+    .typing-card.merch-shape {
+      position: relative;
+      min-height: 280px;
+      width: min(620px, 100%);
+      margin: 0 auto;
+      padding: 40px 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      transition: border-radius 0.3s ease, background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    /* Individual merch physical silhouettes */
+    .typing-card.shape-ticket {
+      border-radius: 18px;
+      background: linear-gradient(135deg, rgba(255, 190, 120, 0.22), rgba(255, 110, 180, 0.22));
+      border: 3px dashed rgba(255, 224, 150, 0.72);
+      box-shadow: 0 18px 45px rgba(255, 122, 217, 0.28);
+    }
+    .typing-card.shape-ticket::before,
+    .typing-card.shape-ticket::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--bg-mid);
+      transform: translateY(-50%);
+      border: 3px solid rgba(255, 224, 150, 0.6);
+    }
+    .typing-card.shape-ticket::before { left: -19px; }
+    .typing-card.shape-ticket::after { right: -19px; }
+
+    .typing-card.shape-lightstick {
+      border-radius: 48% 48% 36% 36% / 44% 44% 28% 28%;
+      background: radial-gradient(circle at 50% 35%, rgba(255, 240, 180, 0.32), rgba(168, 130, 255, 0.28) 55%, rgba(20, 10, 36, 0.65));
+      border: 3px solid rgba(255, 230, 150, 0.78);
+      box-shadow: 0 0 60px rgba(255, 214, 112, 0.35), inset 0 0 36px rgba(255, 255, 255, 0.16);
+    }
+
+    .typing-card.shape-ribbon {
+      border-radius: 60px 14px 60px 14px;
+      background: linear-gradient(125deg, rgba(255, 122, 217, 0.3), rgba(255, 180, 220, 0.22));
+      border: 3px solid rgba(255, 180, 230, 0.75);
+      box-shadow: 0 18px 46px rgba(255, 100, 190, 0.32);
+    }
+
+    .typing-card.shape-polaroid {
+      border-radius: 10px;
+      padding: 28px 28px 54px;
+      background: rgba(255, 250, 255, 0.16);
+      border: 10px solid rgba(255, 255, 255, 0.88);
+      border-bottom-width: 44px;
+      box-shadow: 0 22px 52px rgba(0, 0, 0, 0.48);
+    }
+
+    .typing-card.shape-cd {
+      border-radius: 50%;
+      width: min(390px, 88vw);
+      height: min(390px, 88vw);
+      padding: 44px 36px;
+      background: conic-gradient(from 45deg, rgba(255,122,217,0.28), rgba(110,231,255,0.26), rgba(255,214,112,0.26), rgba(168,130,255,0.28), rgba(255,122,217,0.28));
+      border: 4px solid rgba(255,255,255,0.65);
+      box-shadow: 0 0 50px rgba(168, 130, 255, 0.38);
+    }
+
+    .typing-card.shape-photocard {
+      border-radius: 26px;
+      width: min(460px, 95%);
+      min-height: 310px;
+      background: linear-gradient(150deg, rgba(255, 122, 217, 0.28), rgba(120, 110, 255, 0.28) 50%, rgba(255, 214, 112, 0.24));
+      border: 4px solid rgba(255, 230, 160, 0.85);
+      box-shadow: 0 20px 55px rgba(255, 122, 217, 0.34), inset 0 0 28px rgba(255,255,255,0.18);
+    }
+
+    .typing-card.shape-poster {
+      border-radius: 6px;
+      background: linear-gradient(180deg, rgba(40, 18, 72, 0.72), rgba(110, 35, 120, 0.45));
+      border: 4px solid rgba(255, 255, 255, 0.7);
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .typing-card.shape-bag {
+      border-radius: 14px 14px 40px 40px;
+      background: linear-gradient(180deg, rgba(255, 240, 215, 0.2), rgba(255, 175, 204, 0.22));
+      border: 3px solid rgba(255, 230, 195, 0.75);
+      box-shadow: 0 20px 48px rgba(0,0,0,0.35);
+    }
+
+    .typing-card.shape-tshirt {
+      border-radius: 28px 28px 20px 20px;
+      background: linear-gradient(160deg, rgba(168, 130, 255, 0.32), rgba(255, 122, 217, 0.22));
+      border: 3px solid rgba(255, 255, 255, 0.55);
+      box-shadow: 0 20px 50px rgba(168, 130, 255, 0.32);
+    }
+
+    .typing-card.shape-badge {
+      border-radius: 36px;
+      background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.28), rgba(255, 122, 217, 0.25) 55%, rgba(30, 15, 58, 0.68));
+      border: 4px solid rgba(255, 214, 112, 0.8);
+      box-shadow: 0 18px 46px rgba(255, 214, 112, 0.26);
+    }
+
+    .merch-watermark {
+      position: absolute;
+      font-size: 7.5rem;
+      opacity: 0.14;
+      pointer-events: none;
+      user-select: none;
+      filter: blur(1px);
+      z-index: 0;
+    }
+    .typing-card.merch-shape > *:not(.merch-watermark) {
+      position: relative;
+      z-index: 1;
+    }
+    .merch-stage-label {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.78rem;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: var(--accent-3);
+      opacity: 0.9;
+      white-space: nowrap;
+      text-transform: uppercase;
+    }
+
+    /* Fan Merch Goods Display (Card + In-Game Preview) */
+    .merch-card {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      max-width: 132px;
+      border-radius: 16px;
+      border: 2px solid rgba(255,255,255,0.22);
+      background: linear-gradient(160deg, rgba(255,255,255,0.09), rgba(20,10,36,0.62));
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 6px 8px;
+      transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+      overflow: hidden;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.3);
+    }
+    .merch-card:hover {
+      transform: translateY(-5px) scale(1.04);
+      border-color: var(--accent-3);
+      box-shadow: 0 12px 26px rgba(255, 122, 217, 0.45);
+    }
+    .merch-card.locked {
+      background: rgba(15, 10, 26, 0.5);
+      border-style: dashed;
+      border-color: rgba(255,255,255,0.22);
+    }
+    .merch-card.collected {
+      background: linear-gradient(155deg, rgba(255,122,217,0.28), rgba(168,130,255,0.22) 55%, rgba(255,214,112,0.18));
+      border-color: var(--accent-3);
+      box-shadow: 0 0 22px rgba(255, 214, 112, 0.3);
+    }
+    .merch-card.collected::before {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background: linear-gradient(120deg, transparent 35%, rgba(255,255,255,0.24) 50%, transparent 65%);
+      transform: translateX(-100%) rotate(12deg);
+      animation: holoSweep 3.8s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .merch-card.next-target {
+      border-color: #fff;
+      box-shadow: 0 0 24px rgba(255, 122, 217, 0.65);
+      animation: nodePulse 1.6s ease-in-out infinite;
+    }
+
+    .merch-visual {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      display: grid;
+      place-items: center;
+      margin: 2px 0;
+    }
+    .merch-emoji {
+      font-size: 2.9rem;
+      line-height: 1;
+      filter: drop-shadow(0 6px 12px rgba(0,0,0,0.45));
+      transition: transform 0.2s ease, filter 0.2s ease;
+    }
+    .merch-card.locked .merch-emoji {
+      filter: grayscale(1) brightness(0.45);
+      opacity: 0.72;
+    }
+    .merch-card:hover .merch-emoji {
+      transform: scale(1.08);
+    }
+    .merch-print {
+      position: absolute;
+      left: 50%;
+      top: 52%;
+      transform: translate(-50%, -50%);
+      max-width: 96%;
+      padding: 2px 5px;
+      border-radius: 6px;
+      background: rgba(15, 6, 30, 0.82);
+      border: 1px solid rgba(255, 214, 112, 0.55);
+      color: var(--accent-3);
+      font-size: 0.58rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    }
+    .merch-card.locked .merch-print {
+      background: rgba(0,0,0,0.5);
+      border-color: rgba(255,255,255,0.2);
+      color: rgba(255,255,255,0.45);
+    }
+    .merch-name {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-align: center;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .merch-sub {
+      font-size: 0.62rem;
+      color: var(--muted);
+      text-align: center;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* In-game merch stage display */
+    .ingame-merch-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 214, 112, 0.42);
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+    }
+    .ingame-merch-pill .m-icon {
+      font-size: 1.25rem;
+    }
+    .typing-card.merch-flash {
+      animation: merchPop 0.42s ease;
+    }
+    @keyframes merchPop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.03); border-color: var(--accent-3); box-shadow: 0 0 38px rgba(255, 214, 112, 0.55); }
+      100% { transform: scale(1); }
+    }
+
+    /* Collection Gallery Styling */
+    .collection-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 18px;
+      padding: 10px 16px;
+    }
+    .col-title {
+      font-weight: 900;
+      font-size: 1rem;
+      letter-spacing: 0.05em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .col-bar-wrap {
+      flex: 1;
+      min-width: 140px;
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.12);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .col-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-2), var(--accent-1), var(--accent-3));
+      transition: width 0.4s ease;
+    }
+    .col-count {
+      font-weight: 800;
+      font-size: 0.9rem;
+      color: var(--accent-3);
+      white-space: nowrap;
+    }
+
+    .stage-grid.album-grid {
+      grid-template-columns: repeat(6, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 900px) {
+      .stage-grid.album-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    @media (max-width: 580px) {
+      .stage-grid.album-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    .collect-card {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      max-width: 126px;
+      border-radius: 16px;
+      border: 2px solid rgba(255,255,255,0.22);
+      background: rgba(20, 12, 36, 0.55);
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 6px 8px;
+      transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+      overflow: hidden;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.28);
+    }
+    .collect-card:hover {
+      transform: translateY(-5px) scale(1.04);
+      border-color: var(--accent-3);
+      box-shadow: 0 12px 26px rgba(255, 122, 217, 0.42);
+    }
+    .collect-card.locked {
+      background: rgba(15, 10, 26, 0.48);
+      border-style: dashed;
+      border-color: rgba(255,255,255,0.22);
+    }
+    .collect-card.locked 
+    .card-glyph {
+      font-size: 1.55rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      line-height: 1.15;
+      color: #fff;
+      text-shadow: 0 0 14px rgba(255, 214, 112, 0.5);
+      margin: 4px 0;
+      padding: 0 4px;
+      text-align: center;
+      word-break: break-word;
+    }
+    .card-glyph.big-letter {
+      font-size: 2.3rem;
+      letter-spacing: 0.08em;
+    }
+    .card-glyph.sentence {
+      font-size: 0.85rem;
+      line-height: 1.25;
+      font-weight: 800;
+    }
+    .collect-card.locked .card-glyph {
+      color: rgba(255, 255, 255, 0.25);
+      text-shadow: none;
+    }
+    .card-preview-tag {
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    .card-icon {
+      filter: grayscale(1) brightness(0.45);
+      opacity: 0.7;
+    }
+    .collect-card.collected {
+      background: linear-gradient(155deg, rgba(255,122,217,0.28), rgba(168,130,255,0.22) 55%, rgba(255,214,112,0.18));
+      border-color: var(--accent-3);
+      box-shadow: 0 0 20px rgba(255, 214, 112, 0.28);
+    }
+    .collect-card.collected::before {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background: linear-gradient(120deg, transparent 35%, rgba(255,255,255,0.22) 50%, transparent 65%);
+      transform: translateX(-100%) rotate(12deg);
+      animation: holoSweep 3.8s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes holoSweep {
+      0%, 75% { transform: translateX(-100%) rotate(12deg); }
+      100% { transform: translateX(100%) rotate(12deg); }
+    }
+    .collect-card.next-target {
+      border-color: #fff;
+      box-shadow: 0 0 24px rgba(255, 122, 217, 0.65);
+      animation: nodePulse 1.6s ease-in-out infinite;
+    }
+
+    .card-top {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.68rem;
+      font-weight: 800;
+      opacity: 0.85;
+    }
+    .rarity-badge {
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 0.62rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+    }
+    .rarity-N { background: rgba(255,255,255,0.18); color: #fff; }
+    .rarity-R { background: rgba(94, 234, 212, 0.28); color: #99f6e4; }
+    .rarity-SR { background: rgba(192, 132, 252, 0.35); color: #e9d5ff; }
+    .rarity-SSR { background: linear-gradient(135deg, #ffd670, #ff7ad9); color: #210d35; }
+
+    .card-icon {
+      font-size: 2.3rem;
+      line-height: 1;
+      margin: 4px 0;
+      transition: transform 0.2s ease;
+    }
+    .collect-card:hover .card-icon { transform: scale(1.12); }
+
+    .card-name {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      width: 100%;
+    }
+    .card-stars {
+      font-size: 0.72rem;
+      letter-spacing: 1px;
+      color: var(--accent-3);
+      min-height: 14px;
+    }
+
+    /* Game View */
+    .game-shell {
+      width: min(860px, 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: relative;
+    }
+
+    .game-hud {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: rgba(18, 9, 34, 0.42);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      border-radius: 18px;
+      padding: 10px 16px;
+    }
+    .hud-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 0.96rem;
+    }
+    .hearts {
+      font-size: 1.15rem;
+      letter-spacing: 2px;
+    }
+    .stage-no-tag {
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+      font-weight: 900;
+      letter-spacing: 0.08em;
+    }
+    .mode-pill-tag {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: var(--accent-3);
+    }
+    .fever-track {
+      width: 120px;
+      height: 11px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.14);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+    .fever-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-2), var(--accent-1), var(--accent-3));
+      transition: width 0.15s ease;
+    }
+
+    .runway {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.14);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.18);
+    }
+    .runway-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-1), var(--accent-3));
+      box-shadow: 0 0 12px var(--accent-1);
+      transition: width 0.18s ease;
+    }
+
+    .typing-card {
+      position: relative;
+      background: rgba(18, 9, 34, 0.44);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: 26px;
+      padding: 34px 26px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      min-height: 210px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      overflow: hidden;
+    }
+    body.fever .typing-card {
+      border-color: var(--accent-3);
+      box-shadow: 0 0 42px rgba(255, 214, 112, 0.45);
+    }
+
+    .target-text {
+      font-size: clamp(1.9rem, 4.8vw, 3.2rem);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .target-text.single-char {
+      font-size: clamp(4rem, 11vw, 6.2rem);
+    }
+    .ch {
+      display: inline-block;
+      transition: transform 0.12s ease, color 0.12s ease;
+      white-space: pre;
+    }
+    .ch.done {
+      color: var(--good);
+      text-shadow: 0 0 12px rgba(110, 255, 184, 0.65);
+    }
+    .ch.cur {
+      color: var(--accent-3);
+      text-decoration: underline;
+      text-underline-offset: 8px;
+      transform: scale(1.12);
+      text-shadow: 0 0 18px rgba(255, 214, 112, 0.85);
+    }
+    .ch.todo {
+      color: rgba(255, 247, 255, 0.55);
+    }
+
+    .key-hint {
+      font-size: 0.92rem;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+    .keycap {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 9px;
+      background: rgba(255,255,255,0.16);
+      border: 1px solid rgba(255,255,255,0.34);
+      border-bottom-width: 3px;
+      color: #fff;
+      font-weight: 900;
+      min-width: 34px;
+      margin-left: 6px;
+    }
+
+    .hidden-input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Floating Hit Feedback */
+    .float-pop {
+      position: absolute;
+      left: 50%;
+      top: 40%;
+      font-weight: 900;
+      font-size: 1.25rem;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      animation: floatUp 0.72s ease-out forwards;
+      text-shadow: 0 3px 10px rgba(0,0,0,0.45);
+      z-index: 10;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(0.85); }
+      25% { transform: translate(-50%, -18px) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -62px) scale(1); }
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 3, 18, 0.62);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 40;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: min(440px, 100%);
+      background: rgba(28, 13, 52, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      padding: 30px 26px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+    }
+    .rank-badge {
+      width: 96px;
+      height: 96px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 3.1rem;
+      font-weight: 900;
+      background: linear-gradient(135deg, var(--accent-3), var(--accent-1));
+      color: #210d35;
+      box-shadow: 0 0 32px rgba(255, 214, 112, 0.65);
+    }
+    .modal-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 18px 0 22px;
+    }
+    .m-stat {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 14px;
+      padding: 10px;
+    }
+    .m-stat small { display: block; color: var(--muted); font-size: 0.78rem; }
+    .m-stat strong { font-size: 1.25rem; }
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body data-theme="purple">
+  <canvas id="stageCanvas"></canvas>
+  <div class="fever-overlay"></div>
+  <div class="damage-flash" id="damageFlash"></div>
+
+  <div class="app" id="appRoot">
+    <header class="topbar">
+      <div class="brand" id="homeBrand" title="回主畫面">
+        <div class="brand-badge">★</div>
+        <span>STARBEAT</span>
+      </div>
+      <div class="controls">
+        <button class="icon-btn" id="homeBtn" title="回到首頁">🏠 首頁</button>
+        <button class="icon-btn" id="bgmBtn">♪ 音樂: 關</button>
+        <button class="icon-btn active" id="sfxBtn">✦ 音效: 開</button>
+        <div class="pill">
+          <span>音量</span>
+          <input type="range" id="volSlider" min="0" max="1" step="0.02" value="0.45" />
+        </div>
+        <div class="pill theme-dots" title="切換舞台主題">
+          <div class="theme-dot purple" data-set-theme="purple"></div>
+          <div class="theme-dot mint" data-set-theme="mint"></div>
+          <div class="theme-dot peach" data-set-theme="peach"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Title View with Mode Selection -->
+    <section class="view active" id="titleView">
+      <div class="title-card">
+        <div class="title-logo">STARBEAT</div>
+        <div class="title-sub">CONCERT TYPING ARCADE</div>
+
+        <div class="mode-grid" id="titleModeGrid" style="grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));">
+          <div class="mode-card selected" data-mode="free">
+            <div class="mode-icon">⏱️</div>
+            <div class="mode-name">自由計時</div>
+            <div class="mode-desc">不限時間<br>3 顆愛心輕鬆玩</div>
+          </div>
+          <div class="mode-card" data-mode="timed">
+            <div class="mode-icon">⏳</div>
+            <div class="mode-name">限時挑戰</div>
+            <div class="mode-desc">倒數計時內通關<br>考驗打字速度</div>
+          </div>
+          <div class="mode-card" data-mode="survival">
+            <div class="mode-icon">💀</div>
+            <div class="mode-name">生存模式</div>
+            <div class="mode-desc">只有 1 顆愛心<br>一錯即結束 x2分</div>
+          </div>
+          <div class="mode-card" data-mode="zen">
+            <div class="mode-icon">🌿</div>
+            <div class="mode-name">禪意練習</div>
+            <div class="mode-desc">無限愛心不扣血<br>無壓力純享打字</div>
+          </div>
+          <div class="mode-card" data-mode="blind">
+            <div class="mode-icon">✨</div>
+            <div class="mode-name">極速盲打</div>
+            <div class="mode-desc">隱藏按鍵提示<br>分數加倍 x1.5</div>
+          </div>
+        </div>
+
+        <button class="play-btn" id="playBtn">PLAY</button>
+      </div>
+    </section>
+
+    <!-- Stage Select Map (Numbered nodes 01 - 18 only) -->
+    <section class="view" id="mapView">
+      <div class="map-shell">
+        <div class="player-hud">
+          <div class="hud-group">
+            <span class="lv-badge" id="lvText">LV.1</span>
+            <div class="xp-wrap"><div class="xp-bar" id="xpBar"></div></div>
+            <span class="stat-chip" id="totalStarsChip">★ 0 / 54</span>
+            <span class="stat-chip" id="totalScoreChip">SCORE 0</span>
+            <button class="icon-btn" id="resetProgressBtn" title="重置所有關卡進度">↺ 重置關卡</button>
+          </div>
+          <div class="hud-group">
+            <button class="icon-btn active" data-map-mode="free">自由計時</button>
+            <button class="icon-btn" data-map-mode="timed">限時挑戰</button>
+            <button class="icon-btn" data-map-mode="survival">生存模式</button>
+            <button class="icon-btn" data-map-mode="zen">禪意練習</button>
+            <button class="icon-btn" data-map-mode="blind">極速盲打</button>
+          </div>
+        </div>
+        <div class="collection-banner">
+          <div class="col-title" id="colTitle">🔤 字母＆語錄收藏冊</div>
+          <div class="col-bar-wrap"><div class="col-bar-fill" id="colBarFill"></div></div>
+          <div class="col-count" id="colCount">0 / 18 關卡已收集</div>
+        </div>
+        <div class="collection-banner" style="padding:8px 14px; gap:6px; justify-content:center;" id="alphaTray"></div>
+        <div class="stage-grid album-grid" id="stageGrid"></div>
+      </div>
+    </section>
+
+    <!-- Gameplay View -->
+    <section class="view" id="gameView">
+      <div class="game-shell">
+        <div class="game-hud">
+          <div class="hud-item">
+            <button class="icon-btn" id="backMapBtn" title="返回關卡">←</button>
+            <button class="icon-btn" id="pauseBtn" title="暫停 (Esc)">⏸ 暫停</button>
+            <span class="stage-no-tag" id="stageTag">01</span>
+            <span class="mode-pill-tag" id="gameModeTag">自由</span>
+          </div>
+          <div class="hud-item hearts" id="heartsDisplay">❤️❤️❤️</div>
+          <div class="hud-item">
+            <span>⏱</span><span id="timerDisplay">0.0s</span>
+          </div>
+          <div class="hud-item">
+            <span>COMBO</span><span id="comboDisplay">0</span>
+            <span id="multDisplay" style="color:var(--accent-3)">x1</span>
+          </div>
+          <div class="hud-item">
+            <span>FEVER</span>
+            <div class="fever-track"><div class="fever-fill" id="feverFill"></div></div>
+          </div>
+          <div class="hud-item">
+            <span id="scoreDisplay">0</span>
+          </div>
+        </div>
+
+        <div class="runway"><div class="runway-fill" id="runwayFill"></div></div>
+
+        <div class="typing-card merch-shape shape-ticket" id="typingCard">
+          <div class="merch-watermark" id="merchWatermark">🎟️</div>
+          <div class="merch-stage-label" id="merchStageLabel">應援入場券</div>
+          <div class="target-text" id="targetText"></div>
+          <div class="key-hint" id="keyHint">請按下 <span class="keycap" id="nextKeyCap">A</span></div>
+          <input class="hidden-input" id="mobileInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Pause Modal -->
+  <div class="modal-backdrop" id="pauseModal">
+    <div class="modal-card">
+      <div class="rank-badge" style="font-size:2.4rem;">⏸</div>
+      <h2 style="font-size:1.6rem; margin-bottom:10px;">PAUSED</h2>
+      <p style="color:var(--muted); margin-bottom:22px; font-size:0.95rem;">已暫停計時，按 Esc 或點擊繼續</p>
+      <div class="modal-actions">
+        <button class="icon-btn active" id="resumeBtn">▶ 繼續遊戲</button>
+        <button class="icon-btn" id="pauseRetryBtn">↻ 重新開始</button>
+        <button class="icon-btn" id="pauseMapBtn">← 返回關卡</button>
+        <button class="icon-btn" id="pauseHomeBtn">🏠 回首頁</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result Modal -->
+  <div class="modal-backdrop" id="resultModal">
+    <div class="modal-card">
+      <div class="rank-badge" id="resultRank">S</div>
+      <h2 id="resultTitle" style="font-size:1.5rem; margin-bottom:4px;">CLEAR!</h2>
+      <div id="resultStars" style="font-size:1.5rem; letter-spacing:4px;">★★★</div>
+      <div id="unlockBadge" style="display:none; margin-top:10px; padding:8px 14px; border-radius:14px; background:rgba(255,214,112,0.18); border:1px solid rgba(255,214,112,0.5); font-size:0.9rem; font-weight:800; color:var(--accent-3);"></div>
+      <div class="modal-stats">
+        <div class="m-stat"><small>SCORE</small><strong id="resScore">0</strong></div>
+        <div class="m-stat"><small>TIME</small><strong id="resTime">0.0s</strong></div>
+        <div class="m-stat"><small>WPM</small><strong id="resWpm">0</strong></div>
+        <div class="m-stat"><small>ACC</small><strong id="resAcc">100%</strong></div>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-btn" id="resHomeBtn">🏠 HOME</button>
+        <button class="icon-btn" id="resMapBtn">← MAP</button>
+        <button class="icon-btn" id="resRetryBtn">↻ RETRY</button>
+        <button class="icon-btn active" id="resNextBtn">NEXT →</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Stage Data (18 Stages: Letters -> Words -> Phrases -> Sentences) ----------
+    const STAGES = [
+      { timeLimit: 25, shuffle: true, items: ["a","s","d","f","j","k","l","a","s","d"] },
+      { timeLimit: 25, shuffle: true, items: ["q","w","e","r","u","i","o","p","e","i"] },
+      { timeLimit: 25, shuffle: true, items: ["z","x","c","v","b","n","m","c","v","m"] },
+      { timeLimit: 30, shuffle: true, items: ["s","t","a","r","b","e","a","t","g","o","h","i"] },
+      { timeLimit: 35, shuffle: true, items: ["star","idol","love","song","beat"] },
+      { timeLimit: 38, shuffle: true, items: ["stage","light","shine","dream","dance"] },
+      { timeLimit: 40, shuffle: true, items: ["fan","clap","sing","glow","hope","joy"] },
+      { timeLimit: 42, shuffle: true, items: ["music","voice","magic","sweet","heart"] },
+      { timeLimit: 45, shuffle: true, items: ["encore","cheers","melody","spotlight"] },
+      { timeLimit: 45, shuffle: true, items: ["go star","my idol","big love","so bright"] },
+      { timeLimit: 48, shuffle: true, items: ["sing loud","wave light","feel beat"] },
+      { timeLimit: 50, shuffle: true, items: ["best stage","on the top","sweet voice"] },
+      { timeLimit: 52, shuffle: true, items: ["dream come true","shine like gold"] },
+      { timeLimit: 55, shuffle: true, items: ["You are my shining star.","We love your voice."] },
+      { timeLimit: 58, shuffle: true, items: ["Thank you for this amazing show.","Keep shining bright."] },
+      { timeLimit: 60, shuffle: true, items: ["I will always cheer for you.","You make me smile every day."] },
+      { timeLimit: 65, shuffle: true, items: ["Tonight is our best concert ever.","Let the music carry us away."] },
+      { timeLimit: 70, shuffle: true, items: ["No matter how far, I will always stand by your side.","Encore forever."] }
+    ];
+
+    
+    // ---------- Collectible Content (Letters -> Words -> Phrases -> Sentences) ----------
+    
+    // ---------- 18 Fan Merch Goods (Each stage is a piece of merch printed with letters/words/sentences) ----------
+    const MERCH_ITEMS = [
+      { icon: "🎟️", name: "應援入場券", shape: "shape-ticket" },
+      { icon: "🪄", name: "星空應援手燈", shape: "shape-lightstick" },
+      { icon: "🎀", name: "應援絲帶", shape: "shape-ribbon" },
+      { icon: "🧢", name: "巡演老帽", shape: "shape-badge" },
+      { icon: "👕", name: "周邊應援T", shape: "shape-tshirt" },
+      { icon: "🧣", name: "應援毛巾", shape: "shape-ribbon" },
+      { icon: "📸", name: "簽名拍立得", shape: "shape-polaroid" },
+      { icon: "💿", name: "首張專輯CD", shape: "shape-cd" },
+      { icon: "🎧", name: "監聽耳機", shape: "shape-badge" },
+      { icon: "👜", name: "巡演帆布包", shape: "shape-bag" },
+      { icon: "🏷️", name: "壓克力吊飾", shape: "shape-ticket" },
+      { icon: "🔑", name: "周邊鑰匙圈", shape: "shape-badge" },
+      { icon: "💐", name: "安可花束", shape: "shape-lightstick" },
+      { icon: "🃏", name: "限定小卡", shape: "shape-photocard" },
+      { icon: "🖼️", name: "親簽海報", shape: "shape-poster" },
+      { icon: "💎", name: "鑽石麥克風", shape: "shape-lightstick" },
+      { icon: "🏆", name: "年度應援獎盃", shape: "shape-badge" },
+      { icon: "👑", name: "終極傳奇皇冠", shape: "shape-photocard" }
+    ];
+
+    const STAGE_LABELS = [
+      { tag: "A S D F J K L", cat: "基礎字母", type: "big-letter" },
+      { tag: "Q W E R U I O P", cat: "上排字母", type: "big-letter" },
+      { tag: "Z X C V B N M", cat: "下排字母", type: "big-letter" },
+      { tag: "S T A R B E A T", cat: "主題字母", type: "big-letter" },
+      { tag: "STAR / IDOL", cat: "4字單字", type: "word" },
+      { tag: "STAGE / LIGHT", cat: "5字單字", type: "word" },
+      { tag: "FAN / SING", cat: "應援單字", type: "word" },
+      { tag: "MUSIC / VOICE", cat: "音樂單字", type: "word" },
+      { tag: "ENCORE", cat: "安可單字", type: "word" },
+      { tag: "GO STAR", cat: "短句應援", type: "word" },
+      { tag: "SING LOUD", cat: "舞台口號", type: "word" },
+      { tag: "BEST STAGE", cat: "應援短語", type: "word" },
+      { tag: "DREAM TRUE", cat: "夢想短語", type: "sentence" },
+      { tag: "You are my star.", cat: "應援短句", type: "sentence" },
+      { tag: "Thank you for show.", cat: "感謝語錄", type: "sentence" },
+      { tag: "Always cheer for you.", cat: "告白語錄", type: "sentence" },
+      { tag: "Best concert ever.", cat: "舞台金句", type: "sentence" },
+      { tag: "Encore forever.", cat: "終極金句", type: "sentence" }
+    ];
+
+    const MODE_COL_META = {
+      free: { title: "🛍️ 自由計時 — 追星周邊收藏櫃", prefix: "經典" },
+      timed: { title: "⚡ 限時挑戰 — 極速限定周邊櫃", prefix: "極速" },
+      survival: { title: "💀 生存模式 — 緋紅珍藏周邊庫", prefix: "生存" },
+      zen: { title: "🌿 禪意練習 — 療癒周邊圖鑑", prefix: "禪意" },
+      blind: { title: "✨ 極速盲打 — 霓虹限定周邊庫", prefix: "盲打" }
+    };
+
+    // Keep collected letters tracking per mode in save.collectedChars
+    function getCollectedChars(mode) {
+      if (!save.collectedChars) save.collectedChars = {};
+      if (!save.collectedChars[mode]) save.collectedChars[mode] = [];
+      return save.collectedChars[mode];
+    }
+
+    function getRarity(idx) {
+      if (idx >= 15) return "SSR";
+      if (idx >= 10) return "SR";
+      if (idx >= 5) return "R";
+      return "N";
+    }
+
+    function getModeStages(mode) {
+      if (!save.modeStages) save.modeStages = {};
+      if (!save.modeStages[mode]) save.modeStages[mode] = {};
+      return save.modeStages[mode];
+    }
+
+    function shuffleArray(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    // ---------- Session State (Reset on fresh open) ----------
+    const SAVE_KEY = "starbeat_arcade_v2";
+    const INIT_FLAG = "starbeat_session_active";
+    let save = loadSave();
+    function loadSave() {
+      try {
+        if (!sessionStorage.getItem(INIT_FLAG)) {
+          sessionStorage.setItem(INIT_FLAG, "1");
+          localStorage.removeItem(SAVE_KEY);
+          return { xp: 0, totalScore: 0, stages: {}, modeStages: {}, collectedChars: {} };
+        }
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { xp: 0, totalScore: 0, stages: {}, modeStages: {}, collectedChars: {} };
+    }
+    function persistSave() {
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+    }
+    function resetAllProgress() {
+      save = { xp: 0, totalScore: 0, stages: {}, modeStages: {}, collectedChars: {} };
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      renderMap();
+    }
+
+    // ---------- Audio Engine (Web Audio API) ----------
+    let audioCtx = null;
+    let masterGain = null;
+    let bgmGain = null;
+    let sfxGain = null;
+    let bgmOn = false;
+    let sfxOn = true;
+    let bgmTimer = null;
+    let chordStep = 0;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = parseFloat(volSlider.value);
+        masterGain.connect(audioCtx.destination);
+
+        bgmGain = audioCtx.createGain();
+        bgmGain.gain.value = 0.22;
+        bgmGain.connect(masterGain);
+
+        sfxGain = audioCtx.createGain();
+        sfxGain.gain.value = 0.55;
+        sfxGain.connect(masterGain);
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function playNote(freq, dur, type, gainNode, vol, startOffset = 0) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime + startOffset;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(g);
+      g.connect(gainNode);
+      osc.start(now);
+      osc.stop(now + dur + 0.05);
+    }
+
+    const CHORDS = [
+      [261.63, 329.63, 392.00, 493.88],
+      [220.00, 261.63, 329.63, 392.00],
+      [174.61, 220.00, 261.63, 329.63],
+      [196.00, 246.94, 293.66, 392.00]
+    ];
+
+    function startBgm() {
+      ensureAudio();
+      if (bgmTimer) clearInterval(bgmTimer);
+      const tick = () => {
+        if (!bgmOn) return;
+        const chord = CHORDS[chordStep % CHORDS.length];
+        chord.forEach((f, idx) => playNote(f, 1.5, "sine", bgmGain, 0.14, idx * 0.04));
+        playNote(chord[0] / 2, 1.4, "triangle", bgmGain, 0.16, 0);
+        playNote(chord[3] * 2, 0.35, "sine", bgmGain, 0.09, 0.75);
+        chordStep++;
+      };
+      tick();
+      bgmTimer = setInterval(tick, 1600);
+    }
+
+    function stopBgm() {
+      if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+    }
+
+    function sfxHit(comboVal) {
+      if (!sfxOn) return;
+      ensureAudio();
+      const base = 520 + Math.min(comboVal, 20) * 26;
+      playNote(base, 0.12, "triangle", sfxGain, 0.35);
+    }
+    function sfxMiss() {
+      if (!sfxOn) return;
+      ensureAudio();
+      playNote(170, 0.18, "sawtooth", sfxGain, 0.25);
+    }
+    function sfxFever() {
+      if (!sfxOn) return;
+      ensureAudio();
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playNote(f, 0.26, "triangle", sfxGain, 0.32, i * 0.06));
+    }
+    function sfxClear() {
+      if (!sfxOn) return;
+      ensureAudio();
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => playNote(f, 0.35, "sine", sfxGain, 0.36, i * 0.08));
+    }
+    function sfxFail() {
+      if (!sfxOn) return;
+      ensureAudio();
+      [300, 250, 190].forEach((f, i) => playNote(f, 0.3, "sawtooth", sfxGain, 0.2, i * 0.12));
+    }
+
+    // ---------- DOM Refs ----------
+    const bgmBtn = document.getElementById("bgmBtn");
+    const sfxBtn = document.getElementById("sfxBtn");
+    const volSlider = document.getElementById("volSlider");
+    const titleView = document.getElementById("titleView");
+    const mapView = document.getElementById("mapView");
+    const gameView = document.getElementById("gameView");
+    const stageGrid = document.getElementById("stageGrid");
+    const lvText = document.getElementById("lvText");
+    const xpBar = document.getElementById("xpBar");
+    const totalStarsChip = document.getElementById("totalStarsChip");
+    const totalScoreChip = document.getElementById("totalScoreChip");
+    const stageTag = document.getElementById("stageTag");
+    const gameModeTag = document.getElementById("gameModeTag");
+    const heartsDisplay = document.getElementById("heartsDisplay");
+    const timerDisplay = document.getElementById("timerDisplay");
+    const comboDisplay = document.getElementById("comboDisplay");
+    const multDisplay = document.getElementById("multDisplay");
+    const feverFill = document.getElementById("feverFill");
+    const scoreDisplay = document.getElementById("scoreDisplay");
+    const runwayFill = document.getElementById("runwayFill");
+    const typingCard = document.getElementById("typingCard");
+    const targetText = document.getElementById("targetText");
+    const nextKeyCap = document.getElementById("nextKeyCap");
+    const mobileInput = document.getElementById("mobileInput");
+    const damageFlash = document.getElementById("damageFlash");
+    const appRoot = document.getElementById("appRoot");
+    const resultModal = document.getElementById("resultModal");
+    const pauseModal = document.getElementById("pauseModal");
+    const pauseBtn = document.getElementById("pauseBtn");
+
+    // ---------- Mode Selection ----------
+    const MODE_LABELS = { free: "自由計時", timed: "限時挑戰", survival: "生存模式", zen: "禪意練習", blind: "極速盲打" };
+    let gameMode = "free";
+    document.body.setAttribute("data-mode", gameMode);
+
+    function setGameMode(mode) {
+      gameMode = mode;
+      document.body.setAttribute("data-mode", mode);
+      document.querySelectorAll(".mode-card").forEach(card => {
+        card.classList.toggle("selected", card.dataset.mode === mode);
+      });
+      document.querySelectorAll("[data-map-mode]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.mapMode === mode);
+      });
+      if (mapView.classList.contains("active")) renderMap();
+    }
+
+    document.querySelectorAll(".mode-card").forEach(card => {
+      card.addEventListener("click", () => setGameMode(card.dataset.mode));
+    });
+    document.querySelectorAll("[data-map-mode]").forEach(btn => {
+      btn.addEventListener("click", () => setGameMode(btn.dataset.mapMode));
+    });
+
+    // ---------- Theme & Audio Controls ----------
+    let currentTheme = "purple";
+    document.querySelectorAll("[data-set-theme]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        currentTheme = btn.dataset.setTheme;
+        document.body.setAttribute("data-theme", currentTheme);
+      });
+    });
+
+    bgmBtn.addEventListener("click", () => {
+      bgmOn = !bgmOn;
+      bgmBtn.textContent = bgmOn ? "♪ 音樂: 開" : "♪ 音樂: 關";
+      bgmBtn.classList.toggle("active", bgmOn);
+      if (bgmOn) startBgm(); else stopBgm();
+    });
+    sfxBtn.addEventListener("click", () => {
+      sfxOn = !sfxOn;
+      sfxBtn.textContent = sfxOn ? "✦ 音效: 開" : "✦ 音效: 關";
+      sfxBtn.classList.toggle("active", sfxOn);
+    });
+    volSlider.addEventListener("input", () => {
+      if (masterGain) masterGain.gain.value = parseFloat(volSlider.value);
+    });
+
+    // ---------- Navigation ----------
+    function showView(v) {
+      [titleView, mapView, gameView].forEach(el => el.classList.remove("active"));
+      v.classList.add("active");
+    }
+    function goHome() {
+      isPaused = false;
+      pauseModal.classList.remove("open");
+      resultModal.classList.remove("open");
+      stopGameTimer();
+      if (feverTimer) { clearTimeout(feverTimer); feverTimer = null; }
+      feverActive = false;
+      document.body.classList.remove("fever");
+      showView(titleView);
+    }
+    document.getElementById("resetProgressBtn").addEventListener("click", () => {
+      if (confirm("確定要重置所有關卡進度、星星與分數嗎？")) {
+        resetAllProgress();
+      }
+    });
+    document.getElementById("homeBrand").addEventListener("click", goHome);
+    document.getElementById("homeBtn").addEventListener("click", goHome);
+    document.getElementById("pauseHomeBtn").addEventListener("click", goHome);
+    document.getElementById("resHomeBtn").addEventListener("click", goHome);
+    document.getElementById("playBtn").addEventListener("click", () => {
+      renderMap();
+      showView(mapView);
+    });
+    document.getElementById("backMapBtn").addEventListener("click", () => {
+      isPaused = false;
+      pauseModal.classList.remove("open");
+      stopGameTimer();
+      renderMap();
+      showView(mapView);
+    });
+
+    // ---------- Map Rendering (No Names!) ----------
+    function renderMap() {
+      const lv = Math.floor(save.xp / 500) + 1;
+      const pct = ((save.xp % 500) / 500) * 100;
+      lvText.textContent = "LV." + lv;
+      xpBar.style.width = pct + "%";
+
+      const modeRecs = getModeStages(gameMode);
+      const meta = MODE_COL_META[gameMode];
+      const collectedLetters = new Set(getCollectedChars(gameMode));
+
+      let totalStars = 0;
+      let collectedCount = 0;
+      let firstUncleared = STAGES.length;
+      for (let i = 0; i < STAGES.length; i++) {
+        const rec = modeRecs[i];
+        if (rec && rec.stars > 0) {
+          totalStars += rec.stars;
+          collectedCount++;
+        } else if (firstUncleared === STAGES.length) {
+          firstUncleared = i;
+        }
+      }
+      totalStarsChip.textContent = `★ ${totalStars} / ${STAGES.length * 3}`;
+      totalScoreChip.textContent = `SCORE ${save.totalScore}`;
+
+      document.getElementById("colTitle").textContent = meta.title;
+      document.getElementById("colCount").textContent = `${collectedCount} / ${STAGES.length} 已收集`;
+      document.getElementById("colBarFill").style.width = `${(collectedCount / STAGES.length) * 100}%`;
+
+      // Render A-Z collectible alphabet tray
+      const tray = document.getElementById("alphaTray");
+      tray.innerHTML = "";
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach(ch => {
+        const chip = document.createElement("span");
+        const has = collectedLetters.has(ch);
+        chip.textContent = ch;
+        chip.style.cssText = `
+          display:inline-flex; align-items:center; justify-content:center;
+          width:24px; height:24px; border-radius:7px; font-size:0.78rem; font-weight:900;
+          border:1px solid ${has ? "var(--accent-3)" : "rgba(255,255,255,0.16)"};
+          background:${has ? "linear-gradient(135deg, rgba(255,214,112,0.38), rgba(255,122,217,0.38))" : "rgba(255,255,255,0.05)"};
+          color:${has ? "#fff" : "rgba(255,255,255,0.28)"};
+          box-shadow:${has ? "0 0 10px rgba(255,214,112,0.35)" : "none"};
+        `;
+        tray.appendChild(chip);
+      });
+
+      stageGrid.innerHTML = "";
+      STAGES.forEach((_, idx) => {
+        const rec = modeRecs[idx];
+        const stars = rec ? (rec.stars || 0) : 0;
+        const info = STAGE_LABELS[idx];
+        const merch = MERCH_ITEMS[idx];
+        const rarity = getRarity(idx);
+        const btn = document.createElement("button");
+        btn.className = "merch-card " + (stars > 0 ? "collected" : "locked");
+        if (stars === 0 && idx === firstUncleared) btn.classList.add("next-target");
+
+        const num = String(idx + 1).padStart(2, "0");
+        const starStr = stars > 0 ? "★".repeat(stars) + "☆".repeat(3 - stars) : "打對即收集";
+        const printText = stars > 0 ? info.tag : info.tag.replace(/[A-Za-z]/g, "?");
+        btn.innerHTML = `
+          <div class="card-top">
+            <span>#${num}</span>
+            <span class="rarity-badge rarity-${rarity}">${rarity}</span>
+          </div>
+          <div class="merch-visual">
+            <div class="merch-emoji">${merch.icon}</div>
+            <div class="merch-print">${printText}</div>
+          </div>
+          <div class="merch-name">${merch.name}</div>
+          <div class="merch-sub">${info.cat}</div>
+          <div class="card-stars">${starStr}</div>
+        `;
+        btn.addEventListener("click", () => startStage(idx));
+        stageGrid.appendChild(btn);
+      });
+    }
+
+    // ---------- Game Logic ----------
+    let stageIdx = 0;
+    let currentItems = [];
+    let itemIdx = 0;
+    let charIdx = 0;
+    let hp = 6;
+    let maxHearts = 3;
+    let score = 0;
+    let combo = 0;
+    let fever = 0;
+    let feverActive = false;
+    let feverTimer = null;
+    let feverRemaining = 0;
+    let feverStartedAt = 0;
+    let hits = 0;
+    let misses = 0;
+    let started = false;
+    let isPaused = false;
+    let elapsed = 0;
+    let timerRaf = null;
+    let lastTick = 0;
+    let totalCharsInStage = 0;
+    let typedCharsInStage = 0;
+
+    function startStage(idx) {
+      stageIdx = idx;
+      const st = STAGES[idx];
+      currentItems = st.shuffle ? shuffleArray(st.items) : st.items.slice();
+      itemIdx = 0;
+      charIdx = 0;
+
+      if (gameMode === "survival") {
+        maxHearts = 1;
+        hp = 1; // one hit KO
+      } else {
+        maxHearts = 3;
+        hp = 6;
+      }
+
+      score = 0;
+      combo = 0;
+      fever = 0;
+      feverActive = false;
+      feverRemaining = 0;
+      hits = 0;
+      misses = 0;
+      started = false;
+      isPaused = false;
+      elapsed = 0;
+      typedCharsInStage = 0;
+      totalCharsInStage = currentItems.reduce((s, w) => s + w.length, 0);
+      document.body.classList.remove("fever");
+      pauseModal.classList.remove("open");
+      if (feverTimer) { clearTimeout(feverTimer); feverTimer = null; }
+      stopGameTimer();
+
+      stageTag.textContent = String(idx + 1).padStart(2, "0");
+      const mItem = MERCH_ITEMS[idx];
+      typingCard.className = `typing-card merch-shape ${mItem.shape}`;
+      document.getElementById("merchWatermark").textContent = mItem.icon;
+      document.getElementById("merchStageLabel").textContent = `${mItem.icon} ${mItem.name}`;
+      gameModeTag.textContent = MODE_LABELS[gameMode];
+      updateGameHud();
+      renderTarget();
+      showView(gameView);
+      mobileInput.focus();
+    }
+
+    function stopGameTimer() {
+      if (timerRaf) { cancelAnimationFrame(timerRaf); timerRaf = null; }
+    }
+
+    function startGameTimer() {
+      lastTick = performance.now();
+      const loop = (now) => {
+        if (isPaused) return;
+        const dt = (now - lastTick) / 1000;
+        lastTick = now;
+        elapsed += dt;
+        if (gameMode === "timed") {
+          const left = Math.max(0, STAGES[stageIdx].timeLimit - elapsed);
+          timerDisplay.textContent = left.toFixed(1) + "s";
+          if (left <= 0) {
+            stopGameTimer();
+            finishStage(false);
+            return;
+          }
+        } else {
+          timerDisplay.textContent = elapsed.toFixed(1) + "s";
+        }
+        timerRaf = requestAnimationFrame(loop);
+      };
+      timerRaf = requestAnimationFrame(loop);
+    }
+
+    function togglePause() {
+      if (!gameView.classList.contains("active") || resultModal.classList.contains("open")) return;
+      if (!isPaused) {
+        isPaused = true;
+        stopGameTimer();
+        if (feverActive && feverTimer) {
+          clearTimeout(feverTimer);
+          feverTimer = null;
+          feverRemaining = Math.max(0, feverRemaining - (performance.now() - feverStartedAt));
+        }
+        pauseModal.classList.add("open");
+      } else {
+        isPaused = false;
+        pauseModal.classList.remove("open");
+        if (started) startGameTimer();
+        if (feverActive && feverRemaining > 0) {
+          feverStartedAt = performance.now();
+          feverTimer = setTimeout(endFever, feverRemaining);
+        }
+        mobileInput.focus();
+      }
+    }
+
+    pauseBtn.addEventListener("click", togglePause);
+    document.getElementById("resumeBtn").addEventListener("click", togglePause);
+    document.getElementById("pauseRetryBtn").addEventListener("click", () => {
+      pauseModal.classList.remove("open");
+      startStage(stageIdx);
+    });
+    document.getElementById("pauseMapBtn").addEventListener("click", () => {
+      isPaused = false;
+      pauseModal.classList.remove("open");
+      stopGameTimer();
+      renderMap();
+      showView(mapView);
+    });
+
+    function renderHearts() {
+      if (gameMode === "zen") {
+        heartsDisplay.textContent = "♾️";
+        return;
+      }
+      if (gameMode === "survival") {
+        heartsDisplay.textContent = hp > 0 ? "❤️" : "🖤";
+        return;
+      }
+      let s = "";
+      for (let i = 0; i < maxHearts; i++) {
+        const v = hp - i * 2;
+        if (v >= 2) s += "❤️";
+        else if (v === 1) s += "💔";
+        else s += "🖤";
+      }
+      heartsDisplay.textContent = s;
+    }
+
+    function getMult() {
+      const base = combo >= 20 ? 4 : combo >= 12 ? 3 : combo >= 6 ? 2 : 1;
+      const modeBonus = gameMode === "survival" ? 2 : (gameMode === "blind" ? 1.5 : 1);
+      return Math.round((feverActive ? base * 2 : base) * modeBonus);
+    }
+
+    function updateGameHud() {
+      renderHearts();
+      comboDisplay.textContent = combo;
+      multDisplay.textContent = "x" + getMult();
+      feverFill.style.width = fever + "%";
+      scoreDisplay.textContent = score;
+      const pct = totalCharsInStage ? (typedCharsInStage / totalCharsInStage) * 100 : 0;
+      runwayFill.style.width = pct + "%";
+      if (!started) {
+        timerDisplay.textContent = gameMode === "timed" ? STAGES[stageIdx].timeLimit.toFixed(1) + "s" : "0.0s";
+      }
+    }
+
+    function renderTarget() {
+      const text = currentItems[itemIdx] || "";
+      targetText.classList.toggle("single-char", text.length === 1);
+      targetText.innerHTML = "";
+      for (let i = 0; i < text.length; i++) {
+        const span = document.createElement("span");
+        span.className = "ch " + (i < charIdx ? "done" : i === charIdx ? "cur" : "todo");
+        span.textContent = text[i];
+        targetText.appendChild(span);
+      }
+      const nextCh = text[charIdx] || "";
+      const keyHintEl = document.getElementById("keyHint");
+      if (gameMode === "blind") {
+        keyHintEl.style.visibility = "hidden";
+      } else {
+        keyHintEl.style.visibility = "visible";
+        nextKeyCap.textContent = nextCh === " " ? "SPACE" : nextCh.toUpperCase();
+      }
+    }
+
+    function spawnFloat(label, color) {
+      const el = document.createElement("div");
+      el.className = "float-pop";
+      el.textContent = label;
+      el.style.color = color;
+      el.style.left = (42 + Math.random() * 16) + "%";
+      typingCard.appendChild(el);
+      setTimeout(() => el.remove(), 750);
+    }
+
+    function endFever() {
+      feverActive = false;
+      fever = 0;
+      feverRemaining = 0;
+      document.body.classList.remove("fever");
+      updateGameHud();
+    }
+
+    function triggerFever() {
+      feverActive = true;
+      feverRemaining = 7500;
+      feverStartedAt = performance.now();
+      document.body.classList.add("fever");
+      sfxFever();
+      spawnFloat("FEVER x2!", "#ffd670");
+      if (feverTimer) clearTimeout(feverTimer);
+      feverTimer = setTimeout(endFever, feverRemaining);
+    }
+
+    function handleChar(ch) {
+      if (!gameView.classList.contains("active") || resultModal.classList.contains("open") || isPaused) return;
+      if (!started) {
+        started = true;
+        startGameTimer();
+      }
+      const text = currentItems[itemIdx];
+      const expected = text[charIdx];
+      if (!expected) return;
+
+      if (ch === expected || (ch.toLowerCase() === expected.toLowerCase() && expected === ch.toLowerCase())) {
+        hits++;
+        combo++;
+        typedCharsInStage++;
+        const upperCh = expected.toUpperCase();
+        if (upperCh >= "A" && upperCh <= "Z") {
+          const list = getCollectedChars(gameMode);
+          if (!list.includes(upperCh)) {
+            list.push(upperCh);
+            persistSave();
+          }
+        }
+        const pts = 100 * getMult();
+        score += pts;
+        sfxHit(combo);
+        spawnBurst(window.innerWidth * 0.5, window.innerHeight * 0.52, feverActive ? "#ffd670" : "#ff7ad9", 6);
+        spawnFloat(feverActive ? `FEVER +${pts}` : (combo >= 10 ? `PERFECT +${pts}` : `+${pts}`), feverActive ? "#ffd670" : "#6effb8");
+
+        if (!feverActive) {
+          fever = Math.min(100, fever + 12);
+          if (fever >= 100) triggerFever();
+        }
+
+        charIdx++;
+        if (charIdx >= text.length) {
+          typingCard.classList.remove("merch-flash");
+          void typingCard.offsetWidth;
+          typingCard.classList.add("merch-flash");
+          itemIdx++;
+          charIdx = 0;
+          if (itemIdx >= currentItems.length) {
+            stopGameTimer();
+            updateGameHud();
+            finishStage(true);
+            return;
+          }
+        }
+      } else {
+        misses++;
+        combo = 0;
+        if (gameMode !== "zen") {
+          hp = Math.max(0, hp - 1);
+        }
+        sfxMiss();
+        spawnFloat(gameMode === "survival" ? "KO!" : "MISS!", "#ff6b8b");
+        damageFlash.classList.add("show");
+        setTimeout(() => damageFlash.classList.remove("show"), 160);
+        appRoot.classList.remove("shake");
+        void appRoot.offsetWidth;
+        appRoot.classList.add("shake");
+        if (gameMode !== "zen" && hp <= 0) {
+          stopGameTimer();
+          updateGameHud();
+          finishStage(false);
+          return;
+        }
+      }
+      updateGameHud();
+      renderTarget();
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && gameView.classList.contains("active") && !resultModal.classList.contains("open")) {
+        e.preventDefault();
+        togglePause();
+        return;
+      }
+      if (!gameView.classList.contains("active") || resultModal.classList.contains("open") || isPaused) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === " ") e.preventDefault();
+      if (e.key.length === 1) handleChar(e.key);
+    });
+    typingCard.addEventListener("click", () => { if (!isPaused) mobileInput.focus(); });
+
+    function finishStage(cleared) {
+      if (feverTimer) { clearTimeout(feverTimer); feverTimer = null; }
+      const total = hits + misses;
+      const acc = total > 0 ? Math.round((hits / total) * 100) : 0;
+      const mins = Math.max(elapsed / 60, 0.02);
+      const wpm = Math.round((hits / 5) / mins);
+
+      let stars = 0;
+      let rank = "C";
+      if (cleared) {
+        sfxClear();
+        spawnBurst(window.innerWidth * 0.5, window.innerHeight * 0.45, "#ffd670", 28);
+        if (gameMode === "survival" || (acc >= 96 && hp >= 5)) { stars = 3; rank = "S"; }
+        else if (acc >= 88) { stars = 2; rank = "A"; }
+        else { stars = 1; rank = "B"; }
+
+        const modeRecs = getModeStages(gameMode);
+        const prev = modeRecs[stageIdx] || { stars: 0, bestScore: 0 };
+        const isNewUnlock = prev.stars === 0;
+        modeRecs[stageIdx] = {
+          stars: Math.max(prev.stars, stars),
+          bestScore: Math.max(prev.bestScore, score)
+        };
+        save.xp += stars * 100 + Math.round(score / 20);
+        save.totalScore += score;
+        persistSave();
+
+        const info = STAGE_LABELS[stageIdx];
+        const merch = MERCH_ITEMS[stageIdx];
+        const uBadge = document.getElementById("unlockBadge");
+        uBadge.style.display = "block";
+        uBadge.textContent = isNewUnlock
+          ? `🎉 收集到周邊：${merch.icon} ${merch.name}「${info.tag}」(${getRarity(stageIdx)})`
+          : `✨ 已收藏周邊：${merch.icon} ${merch.name}`;
+      } else {
+        sfxFail();
+        rank = "F";
+        document.getElementById("unlockBadge").style.display = "none";
+      }
+
+      document.getElementById("resultRank").textContent = rank;
+      document.getElementById("resultTitle").textContent = cleared ? "STAGE CLEAR!" : "GAME OVER";
+      document.getElementById("resultStars").textContent = cleared ? ("★".repeat(stars) + "☆".repeat(3 - stars)) : "☆☆☆";
+      document.getElementById("resScore").textContent = score;
+      document.getElementById("resTime").textContent = elapsed.toFixed(1) + "s";
+      document.getElementById("resWpm").textContent = wpm;
+      document.getElementById("resAcc").textContent = acc + "%";
+      document.getElementById("resNextBtn").style.display = (cleared && stageIdx < STAGES.length - 1) ? "inline-block" : "none";
+      resultModal.classList.add("open");
+    }
+
+    document.getElementById("resMapBtn").addEventListener("click", () => {
+      resultModal.classList.remove("open");
+      renderMap();
+      showView(mapView);
+    });
+    document.getElementById("resRetryBtn").addEventListener("click", () => {
+      resultModal.classList.remove("open");
+      startStage(stageIdx);
+    });
+    document.getElementById("resNextBtn").addEventListener("click", () => {
+      resultModal.classList.remove("open");
+      startStage(Math.min(STAGES.length - 1, stageIdx + 1));
+    });
+
+    // ---------- Animated Concert Stage Canvas ----------
+    const canvas = document.getElementById("stageCanvas");
+    const ctx = canvas.getContext("2d");
+    let W = 0, H = 0;
+
+    function resize() {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const THEMES = {
+      purple: { spot1: "rgba(255,122,217,0.18)", spot2: "rgba(168,130,255,0.18)", sticks: ["#ff7ad9","#a882ff","#ffd670","#fff0ff"] },
+      mint:   { spot1: "rgba(94,252,232,0.18)",  spot2: "rgba(115,110,254,0.18)", sticks: ["#5efce8","#736efe","#ffe29f","#e8ffff"] },
+      peach:  { spot1: "rgba(255,154,158,0.18)", spot2: "rgba(255,209,102,0.18)", sticks: ["#ff9a9e","#ffd166","#fad0c4","#fff5eb"] }
+    };
+
+    const confetti = Array.from({ length: 42 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      s: 2 + Math.random() * 4,
+      vy: 0.0006 + Math.random() * 0.0012,
+      vx: (Math.random() - 0.5) * 0.0008,
+      a: Math.random() * Math.PI * 2
+    }));
+
+    const sticks = Array.from({ length: 68 }, (_, i) => ({
+      rx: i / 67,
+      row: i % 2,
+      phase: Math.random() * Math.PI * 2,
+      cIdx: i % 4
+    }));
+
+    let bursts = [];
+    function spawnBurst(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 2 + Math.random() * 5;
+        bursts.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 1.2, life: 1, color, r: 2 + Math.random() * 3 });
+      }
+    }
+
+    // Mode-specific particle pools
+    const embers = Array.from({ length: 55 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 1.5 + Math.random() * 3.2,
+      vy: 0.0018 + Math.random() * 0.0032,
+      vx: (Math.random() - 0.5) * 0.0012,
+      a: Math.random() * Math.PI * 2
+    }));
+
+    const zenOrbs = Array.from({ length: 28 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 6 + Math.random() * 18,
+      vy: 0.0004 + Math.random() * 0.0007,
+      a: Math.random() * Math.PI * 2,
+      hue: 155 + Math.random() * 45
+    }));
+
+    const warpStars = Array.from({ length: 90 }, () => ({
+      x: (Math.random() - 0.5) * 2,
+      y: (Math.random() - 0.5) * 2,
+      z: Math.random()
+    }));
+
+    const sparks = Array.from({ length: 48 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      len: 12 + Math.random() * 24,
+      vy: 0.008 + Math.random() * 0.014,
+      hue: Math.random() > 0.5 ? "#ffb703" : "#fb5607"
+    }));
+
+    let t = 0;
+    function drawStage() {
+      if (!isPaused) t += feverActive ? 0.045 : 0.02;
+      const th = THEMES[currentTheme];
+      ctx.clearRect(0, 0, W, H);
+
+      if (gameMode === "free") {
+        // --- Free Mode: Classic Concert Spotlights + Swaying Lightsticks + Confetti ---
+        for (let i = 0; i < 4; i++) {
+          const ox = W * (0.15 + i * 0.23);
+          const angle = Math.sin(t * 0.9 + i * 1.4) * 0.32;
+          ctx.save();
+          ctx.translate(ox, -20);
+          ctx.rotate(angle);
+          const grad = ctx.createLinearGradient(0, 0, 0, H * 0.95);
+          grad.addColorStop(0, i % 2 === 0 ? th.spot1 : th.spot2);
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(-26, 0);
+          ctx.lineTo(26, 0);
+          ctx.lineTo(150, H);
+          ctx.lineTo(-150, H);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        const ledGrad = ctx.createRadialGradient(W * 0.5, H * 0.62, 10, W * 0.5, H * 0.62, Math.max(W, H) * 0.38);
+        ledGrad.addColorStop(0, feverActive ? "rgba(255,214,112,0.28)" : th.spot1);
+        ledGrad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = ledGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        confetti.forEach((p, idx) => {
+          if (!isPaused) {
+            p.y += p.vy;
+            p.x += p.vx + Math.sin(t + p.a) * 0.0002;
+            if (p.y > 1.05) { p.y = -0.05; p.x = Math.random(); }
+          }
+          ctx.fillStyle = th.sticks[idx % th.sticks.length];
+          ctx.globalAlpha = 0.45 + Math.sin(t * 2 + p.a) * 0.25;
+          ctx.beginPath();
+          ctx.arc(p.x * W, p.y * H, p.s, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+
+        sticks.forEach(st => {
+          const bx = st.rx * W;
+          const by = H - (st.row === 0 ? 12 : 34);
+          const sway = Math.sin(t * (feverActive ? 4.2 : 2.3) + st.phase) * 0.36;
+          const len = st.row === 0 ? 34 : 26;
+          const tx = bx + Math.sin(sway) * len;
+          const ty = by - Math.cos(sway) * len;
+          const col = feverActive ? "#ffd670" : th.sticks[st.cIdx];
+          ctx.strokeStyle = col;
+          ctx.lineWidth = st.row === 0 ? 5 : 4;
+          ctx.lineCap = "round";
+          ctx.globalAlpha = st.row === 0 ? 0.72 : 0.45;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.32;
+          ctx.beginPath();
+          ctx.arc(tx, ty, 12, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+
+      } else if (gameMode === "timed") {
+        // --- Timed Mode: Fast Sweeping Lasers + Pulsing Countdown Rings + Rising Sparks ---
+        for (let i = 0; i < 6; i++) {
+          const ox = W * (i / 5);
+          const angle = Math.sin(t * 2.8 + i * 1.1) * 0.55;
+          ctx.save();
+          ctx.translate(ox, -10);
+          ctx.rotate(angle);
+          const grad = ctx.createLinearGradient(0, 0, 0, H);
+          grad.addColorStop(0, i % 2 === 0 ? "rgba(255,140,66,0.28)" : "rgba(255,64,129,0.24)");
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(-10, 0);
+          ctx.lineTo(10, 0);
+          ctx.lineTo(65, H);
+          ctx.lineTo(-65, H);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Expanding pulse rings
+        for (let r = 0; r < 3; r++) {
+          const prog = ((t * 0.45 + r / 3) % 1);
+          ctx.strokeStyle = `rgba(255, 190, 92, ${(1 - prog) * 0.35})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(W * 0.5, H * 0.5, prog * Math.max(W, H) * 0.55, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Rapid upward sparks
+        sparks.forEach(sp => {
+          if (!isPaused) {
+            sp.y -= sp.vy;
+            if (sp.y < -0.1) { sp.y = 1.05; sp.x = Math.random(); }
+          }
+          ctx.strokeStyle = sp.hue;
+          ctx.globalAlpha = 0.65;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(sp.x * W, sp.y * H);
+          ctx.lineTo(sp.x * W, sp.y * H + sp.len);
+          ctx.stroke();
+        });
+        ctx.globalAlpha = 1;
+
+      } else if (gameMode === "survival") {
+        // --- Survival Mode: Crimson Glow + Rising Embers + Sharp Sweeping Warning Beams ---
+        const pulse = 0.5 + 0.5 * Math.sin(t * 3.5);
+        const rad = ctx.createRadialGradient(W * 0.5, H * 0.9, 20, W * 0.5, H * 0.9, Math.max(W, H) * 0.75);
+        rad.addColorStop(0, `rgba(220, 20, 50, ${0.22 + pulse * 0.14})`);
+        rad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Two crossing crimson searchlights
+        [0.12, 0.88].forEach((rx, idx) => {
+          const ang = Math.sin(t * 1.9 + idx * Math.PI) * 0.45 + (idx === 0 ? 0.35 : -0.35);
+          ctx.save();
+          ctx.translate(W * rx, H + 10);
+          ctx.rotate(ang);
+          const g = ctx.createLinearGradient(0, 0, 0, -H);
+          g.addColorStop(0, "rgba(255, 45, 75, 0.28)");
+          g.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(-22, 0);
+          ctx.lineTo(22, 0);
+          ctx.lineTo(130, -H);
+          ctx.lineTo(-130, -H);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        });
+
+        // Floating embers
+        embers.forEach(em => {
+          if (!isPaused) {
+            em.y -= em.vy;
+            em.x += Math.sin(t * 2 + em.a) * 0.0009 + em.vx * 0.4;
+            if (em.y < -0.05) { em.y = 1.05; em.x = Math.random(); }
+          }
+          ctx.fillStyle = em.r > 3 ? "#ffbe55" : "#ff3355";
+          ctx.globalAlpha = 0.55 + Math.sin(t * 4 + em.a) * 0.3;
+          ctx.beginPath();
+          ctx.arc(em.x * W, em.y * H, em.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+
+      } else if (gameMode === "zen") {
+        // --- Zen Mode: Flowing Aurora Waves + Gentle Floating Bokeh Orbs ---
+        for (let w = 0; w < 3; w++) {
+          ctx.beginPath();
+          ctx.moveTo(0, H);
+          const baseY = H * (0.48 + w * 0.16);
+          for (let x = 0; x <= W; x += 40) {
+            const y = baseY + Math.sin(x * 0.004 + t * (0.6 + w * 0.2) + w * 2) * 38;
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(W, H);
+          ctx.closePath();
+          ctx.fillStyle = w === 0 ? "rgba(72, 202, 178, 0.10)" : (w === 1 ? "rgba(120, 210, 190, 0.10)" : "rgba(170, 235, 220, 0.08)");
+          ctx.fill();
+        }
+
+        zenOrbs.forEach(orb => {
+          if (!isPaused) {
+            orb.y -= orb.vy;
+            orb.x += Math.sin(t * 0.7 + orb.a) * 0.0003;
+            if (orb.y < -0.1) { orb.y = 1.1; orb.x = Math.random(); }
+          }
+          const g = ctx.createRadialGradient(orb.x * W, orb.y * H, 1, orb.x * W, orb.y * H, orb.r);
+          g.addColorStop(0, `hsla(${orb.hue}, 75%, 80%, 0.42)`);
+          g.addColorStop(1, `hsla(${orb.hue}, 75%, 80%, 0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(orb.x * W, orb.y * H, orb.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+      } else if (gameMode === "blind") {
+        // --- Blind Mode: Cyberpunk Hyperspace Warp Starfield + Horizon Grid ---
+        const cx = W * 0.5;
+        const cy = H * 0.5;
+        warpStars.forEach(st => {
+          if (!isPaused) {
+            st.z -= feverActive ? 0.025 : 0.014;
+            if (st.z <= 0.02) {
+              st.x = (Math.random() - 0.5) * 2;
+              st.y = (Math.random() - 0.5) * 2;
+              st.z = 1;
+            }
+          }
+          const sx = cx + (st.x / st.z) * (W * 0.45);
+          const sy = cy + (st.y / st.z) * (H * 0.45);
+          const prevZ = st.z + 0.04;
+          const px = cx + (st.x / prevZ) * (W * 0.45);
+          const py = cy + (st.y / prevZ) * (H * 0.45);
+          ctx.strokeStyle = st.z < 0.4 ? "#7df9ff" : "#5e60ce";
+          ctx.globalAlpha = Math.max(0.1, 1 - st.z);
+          ctx.lineWidth = Math.max(1, (1 - st.z) * 3);
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(sx, sy);
+          ctx.stroke();
+        });
+        ctx.globalAlpha = 1;
+
+        // Moving subtle scanline grid at bottom
+        ctx.strokeStyle = "rgba(0, 212, 255, 0.14)";
+        ctx.lineWidth = 1;
+        const horizon = H * 0.68;
+        for (let i = -8; i <= 8; i++) {
+          ctx.beginPath();
+          ctx.moveTo(cx + i * 28, horizon);
+          ctx.lineTo(cx + i * 190, H);
+          ctx.stroke();
+        }
+        for (let j = 0; j < 6; j++) {
+          const prog = ((t * 0.6 + j / 6) % 1);
+          const gy = horizon + Math.pow(prog, 2) * (H - horizon);
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(W, gy);
+          ctx.stroke();
+        }
+      }
+
+      // Shared hit bursts across all modes
+      bursts = bursts.filter(b => b.life > 0.02);
+      bursts.forEach(b => {
+        if (!isPaused) {
+          b.x += b.vx;
+          b.y += b.vy;
+          b.vy += 0.12;
+          b.life *= 0.92;
+        }
+        ctx.globalAlpha = b.life;
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      requestAnimationFrame(drawStage);
+    }
+    drawStage();
+  </script>
+</body>
+</html>
